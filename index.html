@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Yalova Rubik Kulübü | Yakında Yayında</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <button id="menu-toggle">☰ Menü</button>
+    <button id="guide-toggle">📖 Çözüm Rehberi</button>
+
+    <aside id="side-menu">
+        <div class="side-header">
+            <strong>Kulüp Menüsü</strong>
+            <button id="menu-close">✕</button>
+        </div>
+        <div class="side-section">
+            <h3>Site Teması</h3>
+            <div class="side-grid" id="site-theme-buttons">
+                <button class="pill active" data-site-theme="dark">Koyu</button>
+                <button class="pill" data-site-theme="light">Açık</button>
+                <button class="pill" data-site-theme="cyber">Cyber</button>
+            </div>
+        </div>
+        <div class="side-section">
+            <h3>Arka Plan Rengi</h3>
+            <div class="color-row" id="bg-swatches">
+                <button class="swatch" data-bg="#0f172a" style="background:#0f172a"></button>
+                <button class="swatch" data-bg="#18181b" style="background:#18181b"></button>
+                <button class="swatch" data-bg="#172554" style="background:#172554"></button>
+                <button class="swatch" data-bg="#3f1d2e" style="background:#3f1d2e"></button>
+                <button class="swatch" data-bg="#e2e8f0" style="background:#e2e8f0"></button>
+                <input type="color" id="bg-picker" value="#0f172a">
+            </div>
+        </div>
+    </aside>
+
+    <aside id="guide-drawer">
+        <div class="side-header">
+            <strong id="guide-title">Çözüm Mantığı</strong>
+            <button id="guide-close">✕</button>
+        </div>
+        <ol class="guide-steps" id="guide-steps"></ol>
+    </aside>
+
+    <header>
+        <div class="badge">Hazırlık Aşamasında</div>
+        <h1>Yalova Rubik Kulübü</h1>
+        <p class="subtitle">Çok yakında yayındayız. Bulmacayı seç, kaplamayı değiştir ve çöz!</p>
+        <div id="status-msg">Tebrikler! Bulmaca çözüldü! 🎉</div>
+    </header>
+
+    <div id="canvas-container"></div>
+
+    <footer>
+        <div class="panel-row" id="puzzle-buttons">
+            <span class="label-mini">Tür:</span>
+            <button class="pill active" data-puzzle="3x3">3x3</button>
+            <button class="pill" data-puzzle="2x2">2x2</button>
+            <button class="pill" data-puzzle="4x4">4x4</button>
+            <button class="pill" data-puzzle="pyraminx">Pyraminx</button>
+            <button class="pill" data-puzzle="skewb">Skewb</button>
+            <button class="pill" data-puzzle="megaminx">Megaminx</button>
+            <button class="pill" data-puzzle="ghost">Ghost Cube</button>
+        </div>
+
+        <div class="panel-row" id="theme-buttons">
+            <span class="label-mini">Kaplama:</span>
+            <button class="pill active" data-theme="classic">Klasik</button>
+            <button class="pill" data-theme="macaron">Macaron</button>
+            <button class="pill" data-theme="carbon">Carbon Fiber</button>
+            <button class="pill" data-theme="gold">Gold Mirror</button>
+            <button class="pill" data-theme="silver">Silver Mirror</button>
+            <button class="pill" data-theme="jelly">Jelly</button>
+            <button class="pill" data-theme="neon">Neon</button>
+            <button class="pill" data-theme="wood">Ahşap</button>
+            <button class="pill" data-theme="mono">Siyah-Beyaz</button>
+        </div>
+
+        <div class="panel-row" id="move-controls"></div>
+
+        <div class="panel-row">
+            <button id="btn-scramble">Karıştır</button>
+            <button id="btn-undo">Geri Al</button>
+            <button id="btn-reset">Sıfırla</button>
+        </div>
+        <div class="hint" id="hint-text"></div>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
