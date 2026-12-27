@@ -272,22 +272,86 @@ function buildPyraminx() {
     clearGroup();
     const theme = THEMES[currentThemeName];
     const palette = [theme.F, theme.R, theme.B, theme.D];
+    const vertices = PYRA_CORNERS.map(v => v.clone().multiplyScalar(1.86));
+    const faces = [
+        [1, 2, 3],
+        [0, 2, 3],
+        [0, 1, 3],
+        [0, 1, 2]
+    ];
 
-    PYRA_CORNERS.forEach((dir, idx) => {
-        const geo = new THREE.ConeGeometry(1.42, 2.05, 3);
+    const core = new THREE.Mesh(
+        new THREE.TetrahedronGeometry(1.48, 0),
+        new THREE.MeshStandardMaterial({
+            color: theme.CORE,
+            roughness: theme.roughness,
+            metalness: theme.metalness
+        })
+    );
+    core.add(new THREE.LineSegments(
+        new THREE.EdgesGeometry(core.geometry),
+        new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 })
+    ));
+    cubeGroup.add(core);
+
+    const barycentricPoint = (a, b, c, i, j, n) =>
+        a.clone().multiplyScalar(1 - (i + j) / n)
+            .add(b.clone().multiplyScalar(i / n))
+            .add(c.clone().multiplyScalar(j / n));
+
+    const makeSticker = (tri, faceNormal, faceIndex) => {
+        const center = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3);
+        const insetCenter = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3);
+        const inset = tri.map(p => insetCenter.clone().lerp(p, 0.88).add(faceNormal.clone().multiplyScalar(0.018)));
+        const positions = [];
+        inset.forEach(p => positions.push(p.x, p.y, p.z));
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.computeVertexNormals();
         const mat = new THREE.MeshStandardMaterial({
-            color: palette[idx], roughness: theme.roughness, metalness: theme.metalness,
+            color: palette[faceIndex],
+            roughness: theme.roughness,
+            metalness: theme.metalness,
             envMapIntensity: theme.mode === 'mirror' ? 1.3 : 0.65,
-            transparent: theme.opacity < 1, opacity: theme.opacity
+            transparent: theme.opacity < 1,
+            opacity: theme.opacity,
+            side: THREE.DoubleSide
         });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.copy(dir).multiplyScalar(1.02);
-        mesh.lookAt(dir.clone().multiplyScalar(4));
-        mesh.rotateX(Math.PI / 2);
-        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: theme.CORE })));
-        mesh.userData = { kind: 'pyra', anchor: dir.clone() };
-        cubeGroup.add(mesh);
-        pieces.push(mesh);
+        const sticker = new THREE.Mesh(geo, mat);
+        sticker.add(new THREE.LineSegments(
+            new THREE.EdgesGeometry(geo),
+            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.62 })
+        ));
+        sticker.userData = {
+            kind: 'pyra',
+            anchor: center.clone().normalize(),
+            faceIndex
+        };
+        cubeGroup.add(sticker);
+        pieces.push(sticker);
+    };
+
+    const gridSize = 3;
+    faces.forEach((face, faceIndex) => {
+        const a = vertices[face[0]];
+        const b = vertices[face[1]];
+        const c = vertices[face[2]];
+        let normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+        const faceCenter = a.clone().add(b).add(c).divideScalar(3);
+        if (normal.dot(faceCenter) < 0) normal.negate();
+
+        for (let i = 0; i < gridSize; i++) {
+            for (let j = 0; j < gridSize - i; j++) {
+                const p00 = barycentricPoint(a, b, c, i, j, gridSize);
+                const p10 = barycentricPoint(a, b, c, i + 1, j, gridSize);
+                const p01 = barycentricPoint(a, b, c, i, j + 1, gridSize);
+                makeSticker([p00, p10, p01], normal, faceIndex);
+                if (i + j < gridSize - 1) {
+                    const p11 = barycentricPoint(a, b, c, i + 1, j + 1, gridSize);
+                    makeSticker([p10, p11, p01], normal, faceIndex);
+                }
+            }
+        }
     });
 }
 
