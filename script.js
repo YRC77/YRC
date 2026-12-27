@@ -272,7 +272,7 @@ function buildPyraminx() {
     clearGroup();
     const theme = THEMES[currentThemeName];
     const palette = [theme.F, theme.R, theme.B, theme.D];
-    const vertices = PYRA_CORNERS.map(v => v.clone().multiplyScalar(1.86));
+    const vertices = PYRA_CORNERS.map(v => v.clone().multiplyScalar(1.48));
     const faces = [
         [1, 2, 3],
         [0, 2, 3],
@@ -293,6 +293,25 @@ function buildPyraminx() {
         new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 })
     ));
     cubeGroup.add(core);
+
+    PYRA_CORNERS.forEach((dir, idx) => {
+        const tipGeo = new THREE.TetrahedronGeometry(0.48, 0);
+        const tip = new THREE.Mesh(tipGeo, new THREE.MeshStandardMaterial({
+            color: palette[idx],
+            roughness: theme.roughness,
+            metalness: theme.metalness,
+            envMapIntensity: theme.mode === 'mirror' ? 1.3 : 0.65
+        }));
+        tip.position.copy(dir).multiplyScalar(1.48);
+        tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+        tip.add(new THREE.LineSegments(
+            new THREE.EdgesGeometry(tipGeo),
+            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.7 })
+        ));
+        tip.userData = { kind: 'pyra', anchor: dir.clone() };
+        cubeGroup.add(tip);
+        pieces.push(tip);
+    });
 
     const barycentricPoint = (a, b, c, i, j, n) =>
         a.clone().multiplyScalar(1 - (i + j) / n)
