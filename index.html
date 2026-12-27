@@ -11,7 +11,7 @@
 </head>
 <body>
     <button id="menu-toggle">☰ Menü</button>
-    <button id="guide-toggle">📖 Çözüm Rehberi</button>
+    <button id="guide-toggle"><span class="guide-icon" aria-hidden="true">📖</span><span class="guide-label"> Çözüm Rehberi</span></button>
 
     <aside id="side-menu">
         <div class="side-header">
@@ -52,11 +52,12 @@
         <h1>Yalova Rubik Kulübü</h1>
         <p class="subtitle">Çok yakında yayındayız. Bulmacayı seç, kaplamayı değiştir ve çöz!</p>
         <div id="status-msg">Tebrikler! Bulmaca çözüldü! 🎉</div>
+        <div id="move-counter">Çözüm hareketleri: 0</div>
     </header>
 
     <div id="canvas-container"></div>
 
-    <footer>
+    <footer id="site-controls">
         <div class="panel-row" id="puzzle-buttons">
             <span class="label-mini">Tür:</span>
             <button class="pill active" data-puzzle="3x3">3x3</button>
@@ -87,9 +88,12 @@
             <button id="btn-scramble">Karıştır</button>
             <button id="btn-undo">Geri Al</button>
             <button id="btn-reset">Sıfırla</button>
+            <button id="btn-explode">Patlat</button>
         </div>
         <div class="hint" id="hint-text"></div>
     </footer>
+
+    <button id="mobile-controls-toggle" type="button" aria-expanded="false" aria-controls="site-controls">Menüler ▲</button>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
