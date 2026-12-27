@@ -48,7 +48,7 @@ const GUIDES = {
     skewb: {
         title: 'Skewb (Çapraz Köşe Dönüşü)',
         steps: [
-            '1. Adım: C0–C3 çapraz köşe eksenleri etrafında 120° döndür.',
+            '1. Adım: U, L, R, B köşe eksenleri etrafında 120° döndür.',
             '2. Adım: Her dönüş ilgili köşeye bağlı 3 yüz/parça grubunu beraber taşır.',
             '3. Adım: Karşıt yüz merkezlerini aynı renge toplayıp Geri Al ile son hamleleri test et.'
         ]
@@ -103,8 +103,19 @@ const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65); rimLight.position.s
 const fillLight = new THREE.DirectionalLight(0xfff1d6, 0.6); fillLight.position.set(-6, 8, 12); scene.add(fillLight);
 
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true; controls.dampingFactor = 0.06; controls.enablePan = false;
-controls.minDistance = 4.2; controls.maxDistance = 15;
+controls.enableDamping = true;
+controls.dampingFactor = 0.055;
+controls.enablePan = true;
+controls.enableZoom = true;
+controls.rotateSpeed = 0.75;
+controls.panSpeed = 0.7;
+controls.zoomSpeed = 0.8;
+controls.minDistance = 2.8;
+controls.maxDistance = 30;
+controls.minPolarAngle = 0;
+controls.maxPolarAngle = Math.PI;
+controls.target.set(0, 0, 0);
+controls.update();
 
 // --- Kaplamalar ---
 const THEMES = {
@@ -295,20 +306,19 @@ function buildPyraminx() {
     cubeGroup.add(core);
 
     PYRA_CORNERS.forEach((dir, idx) => {
-        const tipGeo = new THREE.TetrahedronGeometry(0.48, 0);
+        const tipGeo = new THREE.TetrahedronGeometry(0.38, 0);
         const tip = new THREE.Mesh(tipGeo, new THREE.MeshStandardMaterial({
             color: palette[idx],
             roughness: theme.roughness,
-            metalness: theme.metalness,
-            envMapIntensity: theme.mode === 'mirror' ? 1.3 : 0.65
+            metalness: theme.metalness
         }));
-        tip.position.copy(dir).multiplyScalar(1.48);
+        tip.position.copy(dir).multiplyScalar(1.42);
         tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+        tip.userData = { kind: 'pyra-tip', pyraCornerIndex: idx, anchor: dir.clone() };
         tip.add(new THREE.LineSegments(
             new THREE.EdgesGeometry(tipGeo),
-            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.7 })
+            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.72 })
         ));
-        tip.userData = { kind: 'pyra', anchor: dir.clone() };
         cubeGroup.add(tip);
         pieces.push(tip);
     });
@@ -318,7 +328,7 @@ function buildPyraminx() {
             .add(b.clone().multiplyScalar(i / n))
             .add(c.clone().multiplyScalar(j / n));
 
-    const makeSticker = (tri, faceNormal, faceIndex) => {
+    const makeSticker = (tri, faceNormal, faceIndex, faceCornerIndices) => {
         const center = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3);
         const insetCenter = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3);
         const inset = tri.map(p => insetCenter.clone().lerp(p, 0.88).add(faceNormal.clone().multiplyScalar(0.018)));
@@ -341,10 +351,27 @@ function buildPyraminx() {
             new THREE.EdgesGeometry(geo),
             new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.62 })
         ));
+        let nearestCornerIndex = faceCornerIndices[0];
+        let nearestCornerDistance = Infinity;
+        faceCornerIndices.forEach(cornerIndex => {
+            const distance = center.distanceTo(vertices[cornerIndex]);
+            if (distance < nearestCornerDistance) {
+                nearestCornerDistance = distance;
+                nearestCornerIndex = cornerIndex;
+            }
+        });
+        const edgeLength = vertices[faceCornerIndices[0]].distanceTo(vertices[faceCornerIndices[1]]);
+        const ring = nearestCornerDistance < edgeLength * 0.18
+            ? 0
+            : nearestCornerDistance < edgeLength * 0.48
+                ? 1
+                : 2;
         sticker.userData = {
             kind: 'pyra',
             anchor: center.clone().normalize(),
-            faceIndex
+            faceIndex,
+            pyraCornerIndex: nearestCornerIndex,
+            pyraRing: ring
         };
         cubeGroup.add(sticker);
         pieces.push(sticker);
@@ -364,10 +391,10 @@ function buildPyraminx() {
                 const p00 = barycentricPoint(a, b, c, i, j, gridSize);
                 const p10 = barycentricPoint(a, b, c, i + 1, j, gridSize);
                 const p01 = barycentricPoint(a, b, c, i, j + 1, gridSize);
-                makeSticker([p00, p10, p01], normal, faceIndex);
+                makeSticker([p00, p10, p01], normal, faceIndex, face);
                 if (i + j < gridSize - 1) {
                     const p11 = barycentricPoint(a, b, c, i + 1, j + 1, gridSize);
-                    makeSticker([p10, p11, p01], normal, faceIndex);
+                    makeSticker([p10, p11, p01], normal, faceIndex, face);
                 }
             }
         }
@@ -387,25 +414,61 @@ function buildSkewb() {
     const theme = THEMES[currentThemeName];
     currentMaterials = generateMaterials(currentThemeName);
     const faceOrder = ['R', 'L', 'U', 'D', 'F', 'B'];
-    SKEWB_CORNERS.forEach((dir, i) => {
-        const geo = new THREE.BoxGeometry(1.36, 1.36, 1.36);
-        const mesh = new THREE.Mesh(geo, currentMaterials[faceOrder[i % 6]]);
-        mesh.position.copy(dir).multiplyScalar(0.72);
-        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: theme.CORE })));
-        mesh.userData = { kind: 'skewb', anchor: dir.clone() };
-        cubeGroup.add(mesh);
-        pieces.push(mesh);
+
+    SKEWB_CORNERS.forEach(dir => {
+        const cornerGeo = new THREE.BoxGeometry(0.82, 0.82, 0.82);
+        const cornerMaterials = [
+            dir.x >= 0 ? currentMaterials.R : currentMaterials.CORE,
+            dir.x < 0 ? currentMaterials.L : currentMaterials.CORE,
+            dir.y >= 0 ? currentMaterials.U : currentMaterials.CORE,
+            dir.y < 0 ? currentMaterials.D : currentMaterials.CORE,
+            dir.z >= 0 ? currentMaterials.F : currentMaterials.CORE,
+            dir.z < 0 ? currentMaterials.B : currentMaterials.CORE
+        ];
+        const corner = new THREE.Mesh(cornerGeo, cornerMaterials);
+        corner.position.copy(dir).multiplyScalar(0.74);
+        corner.add(new THREE.LineSegments(
+            new THREE.EdgesGeometry(cornerGeo),
+            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.72 })
+        ));
+        corner.userData = { kind: 'skewb', anchor: dir.clone() };
+        cubeGroup.add(corner);
+        pieces.push(corner);
+    });
+
+    [
+        new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+        new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+    ].forEach((dir, i) => {
+        const geo = new THREE.BoxGeometry(1.12, 0.16, 1.12);
+        const center = new THREE.Mesh(geo, currentMaterials[faceOrder[i]]);
+        center.position.copy(dir).multiplyScalar(0.93);
+        center.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+        center.add(new THREE.LineSegments(
+            new THREE.EdgesGeometry(geo),
+            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.58 })
+        ));
+        center.userData = { kind: 'skewb-center', anchor: dir.clone() };
+        cubeGroup.add(center);
+        pieces.push(center);
     });
 }
 
 // --- Megaminx (12 Yüzlü + 12 Katman Diski - SpeedCube Layer-by-Layer) ---
 const MEGA_AXES = [
-    new THREE.Vector3(0, 1, 0).normalize(),
-    new THREE.Vector3(0, -1, 0).normalize(),
-    new THREE.Vector3(0.8944, 0.4472, 0).normalize(),
-    new THREE.Vector3(-0.8944, 0.4472, 0).normalize(),
-    new THREE.Vector3(0.2764, 0.4472, 0.8506).normalize(),
-    new THREE.Vector3(-0.7236, 0.4472, 0.5257).normalize()
+    new THREE.Vector3(0, 1, 0.618034).normalize(),
+    new THREE.Vector3(0, -1, 0.618034).normalize(),
+    new THREE.Vector3(0, 1, -0.618034).normalize(),
+    new THREE.Vector3(0, -1, -0.618034).normalize(),
+    new THREE.Vector3(0.618034, 0, 1).normalize(),
+    new THREE.Vector3(-0.618034, 0, 1).normalize(),
+    new THREE.Vector3(0.618034, 0, -1).normalize(),
+    new THREE.Vector3(-0.618034, 0, -1).normalize(),
+    new THREE.Vector3(1, 0.618034, 0).normalize(),
+    new THREE.Vector3(-1, 0.618034, 0).normalize(),
+    new THREE.Vector3(1, -0.618034, 0).normalize(),
+    new THREE.Vector3(-1, -0.618034, 0).normalize()
 ];
 
 function buildMegaminx() {
@@ -439,9 +502,9 @@ function buildMegaminx() {
 // --- Kontroller ---
 const MOVE_BUTTONS = {
     nxn: ["R", "R'", "L", "L'", "U", "U'", "D", "D'", "F", "F'", "B", "B'"],
-    pyraminx: ["U", "U'", "L", "L'", "R", "R'", "B", "B'"],
-    skewb: ["C0", "C0'", "C1", "C1'", "C2", "C2'", "C3", "C3'"],
-    megaminx: ["U", "U'", "D", "D'", "R", "R'", "L", "L'", "F", "F'", "B", "B'"]
+    pyraminx: ["U", "U'", "L", "L'", "R", "R'", "B", "B'", "u", "u'", "l", "l'", "r", "r'", "b", "b'"],
+    skewb: ["U", "U'", "L", "L'", "R", "R'", "B", "B'"],
+    megaminx: ["U", "U'", "D", "D'", "F", "F'", "B", "B'", "R", "R'", "L", "L'", "DR", "DR'", "DL", "DL'", "DBR", "DBR'", "DBL", "DBL'", "BR", "BR'", "BL", "BL'"]
 };
 
 function renderMoveControls(type) {
@@ -574,35 +637,69 @@ function triggerMoveByCode(code, record = true, duration = 180) {
         const axisVec = m[0] === 'x' ? new THREE.Vector3(1,0,0) : m[0] === 'y' ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1);
         queueMove({ predicate: p => Math.abs(p.position[m[0]] - coord) < 0.28, axisVec, angle: m[2], duration, record, meta: { type: 'nxn', axis: m[0], coord, angle: m[2] } });
     } else if (currentPuzzle === 'pyraminx') {
-        const idx = { U: 0, L: 1, R: 2, B: 3 }[code.replace("'", "")]; if (idx === undefined) return;
+        const base = code.replace("'", "").toUpperCase();
+        const idx = { U: 0, L: 1, R: 2, B: 3 }[base];
+        if (idx === undefined) return;
         const dir = PYRA_CORNERS[idx];
         const angle = (code.endsWith("'") ? -1 : 1) * (Math.PI * 2 / 3);
-        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(dir) > 0.05, axisVec: dir, angle, duration, record, meta: { type: 'pyra', idx, angle } });
+        const lower = /^[ulrb]/.test(code);
+        const moveIdx = idx;
+        queueMove({
+            predicate: lower
+                ? p => p.userData.kind === 'pyra-tip' && p.userData.pyraCornerIndex === moveIdx
+                : p => p.userData.kind === 'pyra' && p.userData.pyraCornerIndex === moveIdx && p.userData.pyraRing <= 1,
+            axisVec: dir,
+            angle,
+            duration,
+            record,
+            meta: { type: 'pyra', idx: moveIdx, angle, tip: lower }
+        });
     } else if (currentPuzzle === 'skewb') {
-        const match = code.match(/^C([0-3])('?)$/); if (!match) return;
-        const idx = Number(match[1]); const dir = SKEWB_CORNERS[idx];
-        const angle = (match[2] === "'" ? -1 : 1) * (Math.PI * 2 / 3);
-        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(dir) > 0.12, axisVec: dir, angle, duration, record, meta: { type: 'skewb', idx, angle } });
+        const letter = code.replace("'", "");
+        const idx = { U: 0, L: 1, R: 2, B: 3 }[letter];
+        if (idx === undefined) return;
+        const dir = SKEWB_CORNERS[idx];
+        const angle = (code.endsWith("'") ? -1 : 1) * (Math.PI * 2 / 3);
+        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(dir) > 0.45, axisVec: dir, angle, duration, record, meta: { type: 'skewb', idx, angle } });
     } else if (currentPuzzle === 'megaminx') {
-        const idx = { U: 0, D: 1, R: 2, L: 3, F: 4, B: 5 }[code.replace("'", "")]; if (idx === undefined) return;
+        const idx = {
+            U: 0, D: 1, F: 2, B: 3, R: 4, L: 5,
+            DR: 6, DL: 7, DBR: 8, DBL: 9, BR: 10, BL: 11
+        }[code.replace("'", "")];
+        if (idx === undefined) return;
         const axis = MEGA_AXES[idx];
         const angle = (code.endsWith("'") ? -1 : 1) * (Math.PI * 2 / 5);
-        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(axis) > 0.05, axisVec: axis, angle, duration, record, meta: { type: 'mega', idx, angle } });
+        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(axis) > 0.45, axisVec: axis, angle, duration, record, meta: { type: 'mega', idx, angle } });
     }
 }
 
 // --- Sürükleme (NxN & Ghost) ---
 const raycaster = new THREE.Raycaster(), mouse = new THREE.Vector2();
 let isDraggingLayer = false, intersectCubie = null, intersectNormal = null, startPoint = new THREE.Vector2();
+let pyraminxCornerIndex = null;
+let pyraminxRing = null;
 
 renderer.domElement.addEventListener('pointerdown', e => {
-    if (isAnimating || !['2x2', '3x3', '4x4', 'ghost'].includes(currentPuzzle)) return;
+    if (isAnimating) return;
     mouse.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(mouse, camera);
     const hits = raycaster.intersectObjects(pieces, false);
     if (hits.length > 0) {
         e.stopPropagation(); controls.enabled = false; isDraggingLayer = true;
         intersectCubie = hits[0].object;
+        if (currentPuzzle === 'pyraminx' && intersectCubie.userData.kind === 'pyra') {
+            pyraminxCornerIndex = intersectCubie.userData.pyraCornerIndex;
+            pyraminxRing = intersectCubie.userData.pyraRing <= 1 ? 'body' : intersectCubie.userData.pyraRing;
+        }
+        if (currentPuzzle === 'pyraminx' && intersectCubie.userData.kind === 'pyra-tip') {
+            pyraminxCornerIndex = intersectCubie.userData.pyraCornerIndex;
+            pyraminxRing = 'tip';
+        }
+        if (!['2x2', '3x3', '4x4', 'ghost'].includes(currentPuzzle) && currentPuzzle !== 'pyraminx') {
+            isDraggingLayer = false;
+            controls.enabled = true;
+            return;
+        }
         intersectNormal = hits[0].face.normal.clone().transformDirection(intersectCubie.matrixWorld).round();
         startPoint.set(e.clientX, e.clientY);
     }
@@ -613,6 +710,25 @@ window.addEventListener('pointermove', e => {
     const dx = e.clientX - startPoint.x, dy = e.clientY - startPoint.y;
     if (Math.hypot(dx, dy) > 14) {
         isDraggingLayer = false; controls.enabled = true;
+        if (currentPuzzle === 'pyraminx' && pyraminxCornerIndex !== null) {
+            const dir = PYRA_CORNERS[pyraminxCornerIndex];
+            const angle = (dx - dy >= 0 ? 1 : -1) * (Math.PI * 2 / 3);
+            queueMove({
+                predicate: pyraminxRing === 'tip'
+                    ? p => p.userData.kind === 'pyra-tip' && p.userData.pyraCornerIndex === pyraminxCornerIndex
+                    : pyraminxRing === 'body'
+                        ? p => p.userData.kind === 'pyra' && p.userData.pyraCornerIndex === pyraminxCornerIndex && p.userData.pyraRing <= 1
+                        : p => p.userData.kind === 'pyra' && p.userData.pyraCornerIndex === pyraminxCornerIndex && p.userData.pyraRing === pyraminxRing,
+                axisVec: dir,
+                angle,
+                duration: 180,
+                record: true,
+                meta: { type: 'pyra', idx: pyraminxCornerIndex, angle, tip: pyraminxRing === 'tip' }
+            });
+            pyraminxCornerIndex = null;
+            pyraminxRing = null;
+            return;
+        }
         const moveVec = new THREE.Vector3(dx, -dy, 0).normalize();
         const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
         const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -627,7 +743,7 @@ window.addEventListener('pointermove', e => {
         queueMove({ predicate: p => Math.abs(p.position[axis] - coord) < 0.28, axisVec, angle: sign * (Math.PI / 2), duration: 180, record: true, meta: { type: 'nxn', axis, coord, angle: sign * (Math.PI / 2) } });
     }
 });
-window.addEventListener('pointerup', () => { isDraggingLayer = false; controls.enabled = true; });
+window.addEventListener('pointerup', () => { isDraggingLayer = false; controls.enabled = true; pyraminxCornerIndex = null; pyraminxRing = null; });
 
 // --- Seçiciler & Eylemler ---
 document.querySelectorAll('#puzzle-buttons .pill').forEach(btn => {
@@ -657,10 +773,18 @@ document.getElementById('btn-undo').addEventListener('click', () => {
         queueMove({ predicate: p => Math.abs(p.position[last.axis] - last.coord) < 0.28, axisVec, angle: -last.angle, duration: 150, record: false });
     } else if (last.type === 'pyra') {
         const dir = PYRA_CORNERS[last.idx];
-        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(dir) > 0.05, axisVec: dir, angle: -last.angle, duration: 160, record: false });
+        queueMove({
+            predicate: last.tip
+                ? p => p.userData.kind === 'pyra-tip' && p.userData.pyraCornerIndex === last.idx
+                : p => p.userData.kind === 'pyra' && p.userData.pyraCornerIndex === last.idx && p.userData.pyraRing <= 1,
+            axisVec: dir,
+            angle: -last.angle,
+            duration: 160,
+            record: false
+        });
     } else if (last.type === 'skewb') {
         const dir = SKEWB_CORNERS[last.idx];
-        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(dir) > 0.12, axisVec: dir, angle: -last.angle, duration: 160, record: false });
+        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(dir) > 0.45, axisVec: dir, angle: -last.angle, duration: 160, record: false });
     } else if (last.type === 'mega') {
         const axis = MEGA_AXES[last.idx];
         queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(axis) > 0.05, axisVec: axis, angle: -last.angle, duration: 160, record: false });
