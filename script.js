@@ -219,6 +219,8 @@ let hasScrambledOrMoved = false;
 let solutionMoveCount = 0;
 let isAnimating = false;
 let isExplodedAnimating = false;
+let puzzleAnimationGeneration = 0;
+let moveAnimationGeneration = 0;
 const moveQueue = [];
 
 function updateMoveCounter() {
@@ -232,21 +234,32 @@ function resetSolutionMoves() {
 
 function explodedPosition(piece) {
     const assembled = piece.userData.initialPosition;
+    if (piece.userData.kind === 'poly') {
+        return piece.userData.center.clone().applyQuaternion(piece.quaternion).multiplyScalar(0.6);
+    }
     if (!assembled) return piece.position.clone();
     const distance = Math.max(assembled.length(), 0.1);
     const direction = assembled.clone().normalize();
     return assembled.clone().add(direction.multiplyScalar(distance * 0.72));
 }
 
-function animateCubePieces(targetPositions, duration, stagger = 18) {
+function animateCubePieces(targetPositions, duration, stagger = 18, targetQuaternions = null) {
     if (isExplodedAnimating) return Promise.resolve();
     isExplodedAnimating = true;
+    const generation = puzzleAnimationGeneration;
     const starts = pieces.map(piece => piece.position.clone());
+    const startQuaternions = targetQuaternions ? pieces.map(piece => piece.quaternion.clone()) : null;
     const start = performance.now();
+    stagger = Math.min(stagger, 900 / pieces.length);
     const maxStagger = Math.max(0, pieces.length - 1) * stagger;
 
     return new Promise(resolve => {
         function step(now) {
+            if (generation !== puzzleAnimationGeneration) {
+                isExplodedAnimating = false;
+                resolve();
+                return;
+            }
             const elapsed = now - start;
             let allDone = true;
             pieces.forEach((piece, index) => {
@@ -256,10 +269,14 @@ function animateCubePieces(targetPositions, duration, stagger = 18) {
                 if (t < 1) allDone = false;
                 const eased = t * t * (3 - 2 * t);
                 piece.position.lerpVectors(starts[index], targetPositions[index], eased);
+                if (targetQuaternions) piece.quaternion.slerpQuaternions(startQuaternions[index], targetQuaternions[index], eased);
             });
             if (elapsed < duration + maxStagger) requestAnimationFrame(step);
             else {
-                pieces.forEach((piece, index) => piece.position.copy(targetPositions[index]));
+                pieces.forEach((piece, index) => {
+                    piece.position.copy(targetPositions[index]);
+                    if (targetQuaternions) piece.quaternion.copy(targetQuaternions[index]);
+                });
                 isExplodedAnimating = false;
                 resolve();
             }
@@ -271,27 +288,34 @@ function animateCubePieces(targetPositions, duration, stagger = 18) {
 async function assembleFromExploded(duration = 1500) {
     if (isExplodedAnimating || pieces.length === 0) return;
     const targets = pieces.map(piece => piece.userData.initialPosition ? piece.userData.initialPosition.clone() : piece.position.clone());
-    await animateCubePieces(targets, duration, 24);
+    const rotations = pieces.map(piece => piece.userData.initialQuaternion ? piece.userData.initialQuaternion.clone() : piece.quaternion.clone());
+    await animateCubePieces(targets, duration, 24, rotations);
 }
 
 async function playExplodedAssembly() {
     if (isExplodedAnimating || pieces.length === 0) return;
     const assembled = pieces.map(piece => piece.userData.initialPosition ? piece.userData.initialPosition.clone() : piece.position.clone());
+    const rotations = pieces.map(piece => piece.userData.initialQuaternion ? piece.userData.initialQuaternion.clone() : piece.quaternion.clone());
     const exploded = pieces.map(piece => explodedPosition(piece));
     pieces.forEach((piece, index) => piece.position.copy(exploded[index]));
-    await animateCubePieces(assembled, 1700, 28);
+    await animateCubePieces(assembled, 1700, 28, rotations);
 }
 
 async function explodeAndReassemble() {
     if (isExplodedAnimating || pieces.length === 0) return;
-    const assembled = pieces.map(piece => piece.userData.initialPosition ? piece.userData.initialPosition.clone() : piece.position.clone());
+    const assembled = pieces.map(piece => piece.position.clone());
+    const rotations = pieces.map(piece => piece.quaternion.clone());
     const exploded = pieces.map(piece => explodedPosition(piece));
-    await animateCubePieces(exploded, 900, 24);
+    await animateCubePieces(exploded, 900, 24, rotations);
     await new Promise(resolve => window.setTimeout(resolve, 650));
-    await animateCubePieces(assembled, 1100, 24);
+    await animateCubePieces(assembled, 1100, 24, rotations);
 }
 
 function clearGroup() {
+    puzzleAnimationGeneration++;
+    moveAnimationGeneration++;
+    isExplodedAnimating = false;
+    isAnimating = false;
     while (cubeGroup.children.length > 0) cubeGroup.remove(cubeGroup.children[0]);
     cubeGroup.rotation.set(0, 0, 0);
     pieces = []; moveHistory = []; moveQueue.length = 0;
@@ -357,241 +381,186 @@ function buildNxNCube(n, isGhost = false) {
 }
 
 // --- Pyraminx (4 Köşe + 6 Kenar Dilimi) ---
-const PYRA_CORNERS = [
-    new THREE.Vector3(1, 1, 1).normalize(),
-    new THREE.Vector3(-1, -1, 1).normalize(),
-    new THREE.Vector3(-1, 1, -1).normalize(),
-    new THREE.Vector3(1, -1, -1).normalize()
-];
+const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
 
-function buildPyraminx() {
-    clearGroup();
-    const theme = THEMES[currentThemeName];
-    const palette = [theme.F, theme.R, theme.B, theme.D];
-    const vertices = PYRA_CORNERS.map(v => v.clone().multiplyScalar(1.48));
-    const faces = [
-        [1, 2, 3],
-        [0, 2, 3],
-        [0, 1, 3],
-        [0, 1, 2]
-    ];
-
-    const core = new THREE.Mesh(
-    new THREE.TetrahedronGeometry(1.02, 0),
-        new THREE.MeshStandardMaterial({
-            color: theme.CORE,
-            roughness: theme.roughness,
-            metalness: theme.metalness
-        })
-    );
-    cubeGroup.add(core);
-
-    PYRA_CORNERS.forEach((dir, idx) => {
-        const tipGeo = new THREE.TetrahedronGeometry(0.13, 0);
-        const tip = new THREE.Mesh(tipGeo, new THREE.MeshStandardMaterial({
-            color: palette[idx],
-            roughness: theme.roughness,
-            metalness: theme.metalness
-        }));
-        tip.position.copy(dir).multiplyScalar(1.49);
-        tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-        tip.userData = { kind: 'pyra-tip', pyraCornerIndex: idx, anchor: dir.clone() };
-        tip.userData.initialPosition = tip.position.clone();
-        tip.userData.initialQuaternion = tip.quaternion.clone();
-        tip.add(new THREE.LineSegments(
-            new THREE.EdgesGeometry(tipGeo),
-            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.72 })
-        ));
-        cubeGroup.add(tip);
-        pieces.push(tip);
-    });
-
-    const barycentricPoint = (a, b, c, i, j, n) =>
-        a.clone().multiplyScalar(1 - (i + j) / n)
-            .add(b.clone().multiplyScalar(i / n))
-            .add(c.clone().multiplyScalar(j / n));
-
-    const makeSticker = (tri, faceNormal, faceIndex, faceCornerIndices) => {
-        const center = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3);
-        const insetCenter = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3);
-        const touchesCorner = tri.some(p => faceCornerIndices.some(cornerIndex => p.distanceTo(vertices[cornerIndex]) < 0.02));
-        const insetFactor = touchesCorner ? 0.72 : 0.88;
-        const inset = tri.map(p => insetCenter.clone().lerp(p, insetFactor).add(faceNormal.clone().multiplyScalar(0.018)));
-        const positions = [];
-        inset.forEach(p => positions.push(p.x, p.y, p.z));
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        geo.computeVertexNormals();
-        const mat = new THREE.MeshStandardMaterial({
-            color: palette[faceIndex],
-            roughness: theme.roughness,
-            metalness: theme.metalness,
-            envMapIntensity: theme.mode === 'mirror' ? 1.3 : 0.65,
-            transparent: theme.opacity < 1,
-            opacity: theme.opacity,
-            side: THREE.DoubleSide
-        });
-        const sticker = new THREE.Mesh(geo, mat);
-        sticker.add(new THREE.LineSegments(
-            new THREE.EdgesGeometry(geo),
-            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.62 })
-        ));
-        let nearestCornerIndex = faceCornerIndices[0];
-        let nearestCornerDistance = Infinity;
-        faceCornerIndices.forEach(cornerIndex => {
-            const distance = center.distanceTo(vertices[cornerIndex]);
-            if (distance < nearestCornerDistance) {
-                nearestCornerDistance = distance;
-                nearestCornerIndex = cornerIndex;
-            }
-        });
-        const edgeLength = vertices[faceCornerIndices[0]].distanceTo(vertices[faceCornerIndices[1]]);
-        const ring = nearestCornerDistance < edgeLength * 0.18
-            ? 0
-            : nearestCornerDistance < edgeLength * 0.48
-                ? 1
-                : 2;
-        if (ring === 0) return;
-        sticker.userData = {
-            kind: 'pyra',
-            anchor: center.clone().normalize(),
-            faceIndex,
-            pyraCornerIndex: nearestCornerIndex,
-            pyraRing: ring
-        };
-        sticker.userData.initialPosition = sticker.position.clone();
-        sticker.userData.initialQuaternion = sticker.quaternion.clone();
-        cubeGroup.add(sticker);
-        pieces.push(sticker);
-    };
-
-    const gridSize = 3;
-    faces.forEach((face, faceIndex) => {
-        const a = vertices[face[0]];
-        const b = vertices[face[1]];
-        const c = vertices[face[2]];
-        let normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-        const faceCenter = a.clone().add(b).add(c).divideScalar(3);
-        if (normal.dot(faceCenter) < 0) normal.negate();
-
-        for (let i = 0; i < gridSize; i++) {
-            for (let j = 0; j < gridSize - i; j++) {
-                const p00 = barycentricPoint(a, b, c, i, j, gridSize);
-                const p10 = barycentricPoint(a, b, c, i + 1, j, gridSize);
-                const p01 = barycentricPoint(a, b, c, i, j + 1, gridSize);
-                makeSticker([p00, p10, p01], normal, faceIndex, face);
-                if (i + j < gridSize - 1) {
-                    const p11 = barycentricPoint(a, b, c, i + 1, j + 1, gridSize);
-                    makeSticker([p10, p11, p01], normal, faceIndex, face);
-                }
-            }
+// --- Ortak geometri: çok yüzlünün yüzlerini kesim düzlemleriyle parçalara ayırır ---
+function splitPolygon(poly, n, d) {
+    const above = [], below = [];
+    poly.forEach((p, i) => {
+        const q = poly[(i + 1) % poly.length];
+        const a = p.dot(n) - d, b = q.dot(n) - d;
+        if (a >= -1e-6) above.push(p);
+        if (a <= 1e-6) below.push(p);
+        if ((a > 1e-6 && b < -1e-6) || (a < -1e-6 && b > 1e-6)) {
+            const x = p.clone().lerp(q, a / (a - b));
+            above.push(x); below.push(x);
         }
     });
+    return [above, below].filter(part => part.length > 2);
 }
 
-// --- Skewb (8 Köşe Katmanı - Çapraz 120° Hareket) ---
-const SKEWB_CORNERS = [
-    new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(-1, 1, 1).normalize(),
-    new THREE.Vector3(1, -1, 1).normalize(), new THREE.Vector3(1, 1, -1).normalize(),
-    new THREE.Vector3(-1, -1, 1).normalize(), new THREE.Vector3(-1, 1, -1).normalize(),
-    new THREE.Vector3(1, -1, -1).normalize(), new THREE.Vector3(-1, -1, -1).normalize()
+function insetPolygon(poly, gap) {
+    return poly.map((p, i) => {
+        const u = poly[(i + poly.length - 1) % poly.length].clone().sub(p).normalize();
+        const v = poly[(i + 1) % poly.length].clone().sub(p).normalize();
+        const half = Math.acos(THREE.MathUtils.clamp(u.dot(v), -1, 1)) / 2;
+        return p.clone().add(u.add(v).normalize().multiplyScalar(gap / Math.sin(half)));
+    });
+}
+
+function fanGeometry(triangles) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(triangles.flatMap(p => [p.x, p.y, p.z]), 3));
+    geo.computeVertexNormals();
+    return geo;
+}
+
+// faces: [{ normal, points, color }], cuts: [{ axis, d }]
+function buildCutPuzzle(faces, cuts) {
+    clearGroup();
+    const theme = THEMES[currentThemeName];
+    const look = color => new THREE.MeshStandardMaterial({
+        color, roughness: theme.roughness, metalness: theme.metalness,
+        envMapIntensity: theme.mode === 'mirror' ? 1.3 : 0.65,
+        transparent: theme.opacity < 1, opacity: theme.opacity,
+        emissive: theme.mode === 'neon' ? color : 0x000000, emissiveIntensity: 0.28,
+        side: THREE.DoubleSide
+    });
+    const core = new THREE.MeshStandardMaterial({ color: theme.CORE, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide });
+
+    faces.forEach((face, faceIndex) => {
+        let polys = [face.points];
+        cuts.forEach(c => { polys = polys.flatMap(p => splitPolygon(p, c.axis, c.d)); });
+        polys.forEach(poly => {
+            const center = poly.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(poly.length);
+            const inner = poly.map(p => p.clone().multiplyScalar(0.55));
+            const body = [];
+            for (let i = 1; i < poly.length - 1; i++) body.push(poly[0], poly[i], poly[i + 1], inner[0], inner[i + 1], inner[i]);
+            poly.forEach((p, i) => {
+                const j = (i + 1) % poly.length;
+                body.push(p, inner[i], inner[j], p, inner[j], poly[j]);
+            });
+            const piece = new THREE.Mesh(fanGeometry(body), core);
+            const top = insetPolygon(poly, 0.035).map(p => p.addScaledVector(face.normal, 0.006));
+            const tris = [];
+            for (let i = 1; i < top.length - 1; i++) tris.push(top[0], top[i], top[i + 1]);
+            const sticker = new THREE.Mesh(fanGeometry(tris), look(face.color));
+            piece.add(sticker);
+            piece.userData = {
+                kind: 'poly', center, faceIndex, normal: face.normal.clone(),
+                initialPosition: new THREE.Vector3(), initialQuaternion: new THREE.Quaternion()
+            };
+            cubeGroup.add(piece);
+            pieces.push(piece);
+        });
+    });
+}
+
+// Parçanın, dönüşlerden sonraki güncel konumuna göre katmanda olup olmadığı
+const inLayer = (axis, d) => p => p.userData.center.clone().applyQuaternion(p.quaternion).dot(axis) > d;
+
+// --- Pyraminx: köşeler U (üst), L (sol ön), R (sağ ön), B (arka) ---
+const PYRA_RADIUS = 2.3;
+const PYRA_R = Math.sqrt(8) / 3;
+const PYRA_CORNERS = [
+    V(0, 1, 0),
+    V(-PYRA_R * Math.sqrt(3) / 2, -1 / 3, PYRA_R / 2),
+    V(PYRA_R * Math.sqrt(3) / 2, -1 / 3, PYRA_R / 2),
+    V(0, -1 / 3, -PYRA_R)
 ];
+const PYRA_TIP_CUT = PYRA_RADIUS * 5 / 9;
+const PYRA_LAYER_CUT = PYRA_RADIUS / 9;
+
+function buildPyraminx() {
+    const t = THEMES[currentThemeName];
+    const colors = [t.F, t.R, t.B, t.D];
+    const faces = [3, 1, 2, 0].map((opposite, i) => ({
+        normal: PYRA_CORNERS[opposite].clone().negate(),
+        points: PYRA_CORNERS.filter((_, k) => k !== opposite).map(v => v.clone().multiplyScalar(PYRA_RADIUS)),
+        color: colors[i]
+    }));
+    buildCutPuzzle(faces, PYRA_CORNERS.flatMap(axis => [{ axis, d: PYRA_TIP_CUT }, { axis, d: PYRA_LAYER_CUT }]));
+}
+
+// --- Skewb: WCA köşeleri U (üst-arka-sol), L (alt-ön-sol), R (alt-arka-sağ), B (alt-arka-sol) ---
+const SKEWB_CORNERS = [V(-1, 1, -1), V(-1, -1, 1), V(1, -1, -1), V(-1, -1, -1)];
 
 function buildSkewb() {
-    clearGroup();
-    const theme = THEMES[currentThemeName];
-    currentMaterials = generateMaterials(currentThemeName);
-    const faceOrder = ['R', 'L', 'U', 'D', 'F', 'B'];
-
-    SKEWB_CORNERS.forEach(dir => {
-        const cornerGeo = new THREE.BoxGeometry(0.82, 0.82, 0.82);
-        const cornerMaterials = [
-            dir.x >= 0 ? currentMaterials.R : currentMaterials.CORE,
-            dir.x < 0 ? currentMaterials.L : currentMaterials.CORE,
-            dir.y >= 0 ? currentMaterials.U : currentMaterials.CORE,
-            dir.y < 0 ? currentMaterials.D : currentMaterials.CORE,
-            dir.z >= 0 ? currentMaterials.F : currentMaterials.CORE,
-            dir.z < 0 ? currentMaterials.B : currentMaterials.CORE
-        ];
-        const corner = new THREE.Mesh(cornerGeo, cornerMaterials);
-        corner.position.copy(dir).multiplyScalar(0.74);
-        corner.add(new THREE.LineSegments(
-            new THREE.EdgesGeometry(cornerGeo),
-            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.72 })
-        ));
-        corner.userData = { kind: 'skewb', anchor: dir.clone() };
-        corner.userData.initialPosition = corner.position.clone();
-        corner.userData.initialQuaternion = corner.quaternion.clone();
-        cubeGroup.add(corner);
-        pieces.push(corner);
+    const t = THEMES[currentThemeName];
+    const h = 1.15;
+    const faces = [['R', 0, 1], ['L', 0, -1], ['U', 1, 1], ['D', 1, -1], ['F', 2, 1], ['B', 2, -1]].map(([name, k, sign]) => {
+        const points = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => {
+            const c = [0, 0, 0];
+            c[k] = sign * h; c[(k + 1) % 3] = a * h; c[(k + 2) % 3] = b * h;
+            return new THREE.Vector3(...c);
+        });
+        const normal = new THREE.Vector3().setComponent(k, sign);
+        return { normal, points, color: t[name] };
     });
-
-    [
-        new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
-        new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
-        new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
-    ].forEach((dir, i) => {
-        const geo = new THREE.BoxGeometry(1.12, 0.16, 1.12);
-        const center = new THREE.Mesh(geo, currentMaterials[faceOrder[i]]);
-        center.position.copy(dir).multiplyScalar(0.93);
-        center.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-        center.add(new THREE.LineSegments(
-            new THREE.EdgesGeometry(geo),
-            new THREE.LineBasicMaterial({ color: theme.CORE, transparent: true, opacity: 0.58 })
-        ));
-        center.userData = { kind: 'skewb-center', anchor: dir.clone() };
-        center.userData.initialPosition = center.position.clone();
-        center.userData.initialQuaternion = center.quaternion.clone();
-        cubeGroup.add(center);
-        pieces.push(center);
-    });
+    buildCutPuzzle(faces, SKEWB_CORNERS.map(axis => ({ axis, d: 0 })));
 }
 
-// --- Megaminx (12 Yüzlü + 12 Katman Diski - SpeedCube Layer-by-Layer) ---
-const MEGA_AXES = [
-    new THREE.Vector3(0, 1, 0.618034).normalize(),
-    new THREE.Vector3(0, -1, 0.618034).normalize(),
-    new THREE.Vector3(0, 1, -0.618034).normalize(),
-    new THREE.Vector3(0, -1, -0.618034).normalize(),
-    new THREE.Vector3(0.618034, 0, 1).normalize(),
-    new THREE.Vector3(-0.618034, 0, 1).normalize(),
-    new THREE.Vector3(0.618034, 0, -1).normalize(),
-    new THREE.Vector3(-0.618034, 0, -1).normalize(),
-    new THREE.Vector3(1, 0.618034, 0).normalize(),
-    new THREE.Vector3(-1, 0.618034, 0).normalize(),
-    new THREE.Vector3(1, -0.618034, 0).normalize(),
-    new THREE.Vector3(-1, -0.618034, 0).normalize()
-];
+// --- Megaminx: 12 beşgen yüz, her yüzde 1 merkez + 5 kenar + 5 köşe ---
+const PHI = (1 + Math.sqrt(5)) / 2;
+const MEGA_AXES = (() => {
+    const all = [];
+    [1, -1].forEach(a => [1, -1].forEach(b => all.push(V(0, a, b * PHI), V(a, b * PHI, 0), V(b * PHI, 0, a))));
+    const tilt = new THREE.Quaternion().setFromUnitVectors(V(0, 1, PHI), new THREE.Vector3(0, 1, 0));
+    all.forEach(v => v.applyQuaternion(tilt));
+    const U = all.reduce((a, b) => (b.y > a.y ? b : a));
+    const ring = all.filter(v => Math.abs(v.dot(U) - 1 / Math.sqrt(5)) < 0.01);
+    const F = ring.reduce((a, b) => (b.z > a.z ? b : a));
+    const azimuth = v => (Math.atan2(v.x, v.z) - Math.atan2(F.x, F.z) + Math.PI * 4 + 0.01) % (Math.PI * 2);
+    const [, R, BR, BL, L] = ring.sort((a, b) => azimuth(a) - azimuth(b));
+    const neg = v => v.clone().negate();
+    // Sıra: U, D, F, B, R, L, DR, DL, DBR, DBL, BR, BL
+    return [U, neg(U), F, neg(F), R, L, neg(BL), neg(BR), neg(L), neg(R), BR, BL];
+})();
+const MEGA_INRADIUS = 1.65;
+const MEGA_CUT = MEGA_INRADIUS * 0.72;
 
 function buildMegaminx() {
-    clearGroup();
-    const theme = THEMES[currentThemeName];
-    const palette = [theme.U, theme.D, theme.R, theme.L, theme.F, theme.B, '#a855f7', '#ec4899', '#14b8a6', '#84cc16', '#f43f5e', '#6366f1'];
-
-    const core = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(1.52, 0),
-        new THREE.MeshStandardMaterial({ color: theme.CORE, roughness: 0.4, metalness: 0.2 })
-    );
-    cubeGroup.add(core);
-
-    MEGA_AXES.forEach((axis, idx) => {
-        const geo = new THREE.CylinderGeometry(0.92, 1.05, 0.44, 5);
-        const mat = new THREE.MeshStandardMaterial({
-            color: palette[idx % palette.length], roughness: theme.roughness, metalness: theme.metalness,
-            envMapIntensity: theme.mode === 'mirror' ? 1.3 : 0.65,
-            transparent: theme.opacity < 1, opacity: theme.opacity
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.copy(axis).multiplyScalar(1.58);
-        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
-        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: theme.CORE })));
-        mesh.userData = { kind: 'mega', anchor: axis.clone() };
-        mesh.userData.initialPosition = mesh.position.clone();
-        mesh.userData.initialQuaternion = mesh.quaternion.clone();
-        cubeGroup.add(mesh);
-        pieces.push(mesh);
+    const t = THEMES[currentThemeName];
+    const colors = [t.U, '#9ca3af', t.F, t.B, t.R, t.L, '#14b8a6', '#f472b6', '#84cc16', '#a16207', '#a855f7', '#fde68a'];
+    const corners = new THREE.DodecahedronGeometry(1, 0).attributes.position;
+    // Köşeler: 12 eksenden birbirine komşu üçlülerin kesişimi
+    const verts = [];
+    const near = (a, b) => Math.abs(a.dot(b) - 1 / Math.sqrt(5)) < 0.01;
+    MEGA_AXES.forEach((a, i) => MEGA_AXES.forEach((b, j) => MEGA_AXES.forEach((c, k) => {
+        if (i < j && j < k && near(a, b) && near(b, c) && near(a, c)) {
+            const sum = a.clone().add(b).add(c);
+            verts.push(sum.multiplyScalar(MEGA_INRADIUS / sum.dot(a)));
+        }
+    })));
+    const faces = MEGA_AXES.map((n, idx) => {
+        const points = verts.filter(v => Math.abs(v.dot(n) - MEGA_INRADIUS) < 0.01);
+        const mid = n.clone().multiplyScalar(MEGA_INRADIUS);
+        const x = points[0].clone().sub(mid).normalize(), y = n.clone().cross(x);
+        const angle = p => Math.atan2(p.clone().sub(mid).dot(y), p.clone().sub(mid).dot(x));
+        points.sort((a, b) => angle(a) - angle(b));
+        return { normal: n, points, color: colors[idx] };
     });
+    buildCutPuzzle(faces, MEGA_AXES.map(axis => ({ axis, d: MEGA_CUT })));
 }
+
+// Köşe/yüz dönüş bulmacaları için tek hamle tanımı (kesme işareti yoksa saat yönü)
+function twistSpec(type, idx, tip) {
+    if (type === 'pyraminx') return { axis: PYRA_CORNERS[idx], d: tip ? PYRA_TIP_CUT : PYRA_LAYER_CUT, step: Math.PI * 2 / 3 };
+    if (type === 'skewb') return { axis: SKEWB_CORNERS[idx], d: 0, step: Math.PI * 2 / 3 };
+    return { axis: MEGA_AXES[idx], d: MEGA_CUT, step: Math.PI * 2 / 5 };
+}
+
+function queueTwist(type, idx, tip, sign, duration = 180, record = true, countMove = true) {
+    const { axis, d, step } = twistSpec(type, idx, tip);
+    const angle = -sign * step;
+    queueMove({ predicate: inLayer(axis, d), axisVec: axis, angle, duration, record, meta: { type: 'twist', puzzle: type, idx, tip, angle, countMove } });
+}
+
+const TWIST_NAMES = {
+    pyraminx: ['U', 'L', 'R', 'B'],
+    skewb: ['U', 'L', 'R', 'B'],
+    megaminx: ['U', 'D', 'F', 'B', 'R', 'L', 'DR', 'DL', 'DBR', 'DBL', 'BR', 'BL']
+};
 
 // --- Kontroller ---
 const MOVE_BUTTONS = {
@@ -645,6 +614,8 @@ function loadPuzzle(type) {
     else if (type === 'pyraminx') buildPyraminx();
     else if (type === 'skewb') buildSkewb();
     else if (type === 'megaminx') buildMegaminx();
+
+    window.setTimeout(() => playExplodedAssembly(), 120);
 }
 
 function applyTheme(themeName) {
@@ -668,11 +639,79 @@ function applyTheme(themeName) {
     }
 }
 
-loadPuzzle('3x3');
+const initialSimulatorHash = window.location.hash || '';
+const initialSimulatorParts = initialSimulatorHash.slice(1).split('?');
+const initialSimulatorParams = new URLSearchParams(initialSimulatorParts[1] || '');
+const initialPuzzle = initialSimulatorParams.get('cube') || localStorage.getItem('selectedPuzzle') || '3x3';
+const validInitialPuzzle = ['2x2', '3x3', '4x4', 'pyraminx', 'skewb', 'megaminx', 'ghost'].includes(initialPuzzle) ? initialPuzzle : '3x3';
+const standaloneMode = initialSimulatorParams.has('standalone') || initialSimulatorParams.has('cube');
+const allTypesMode = !standaloneMode;
+document.querySelectorAll('#puzzle-buttons .pill').forEach(button => {
+    button.style.display = standaloneMode && button.dataset.puzzle !== validInitialPuzzle ? 'none' : '';
+    button.classList.toggle('active', button.dataset.puzzle === validInitialPuzzle);
+});
+if (standaloneMode || allTypesMode) {
+    if (!standaloneMode) {
+        const puzzleRow = document.getElementById('puzzle-buttons');
+        puzzleRow?.classList.add('all-types-panel');
+        const label = puzzleRow?.querySelector('.label-mini');
+        if (label) label.textContent = 'Türler';
+    } else {
+        document.getElementById('puzzle-buttons')?.querySelector('.label-mini')?.remove();
+    }
+    document.querySelectorAll('#puzzle-buttons .pill').forEach(button => {
+        if (!button.querySelector('.puzzle-mini')) button.innerHTML = `<span class="puzzle-mini puzzle-mini-${button.dataset.puzzle}" aria-hidden="true"></span>${button.textContent}`;
+    });
+    document.querySelectorAll('#theme-buttons .pill').forEach(button => {
+        if (!button.querySelector('.theme-mini')) button.innerHTML = `<span class="theme-mini theme-mini-${button.dataset.theme}" aria-hidden="true"></span>${button.textContent}`;
+    });
+}
+if (!standaloneMode) {
+    const exit = document.createElement('button');
+    exit.id = 'sim-exit';
+    exit.type = 'button';
+    exit.textContent = 'Ana Menü';
+    exit.onclick = () => {
+        location.hash = 'ana';
+    };
+    document.body.append(exit);
+}
+if (standaloneMode) {
+    const menuToggle = document.getElementById('menu-toggle');
+    if (menuToggle) menuToggle.style.display = 'none';
+    const guideToggle = document.getElementById('guide-toggle');
+    if (guideToggle) guideToggle.style.display = 'none';
+    const sideMenu = document.getElementById('side-menu');
+    if (sideMenu) sideMenu.style.display = 'none';
+    const guideDrawer = document.getElementById('guide-drawer');
+    if (guideDrawer) guideDrawer.style.display = 'none';
+    const fullscreen = document.createElement('button');
+    fullscreen.id = 'sim-fullscreen';
+    fullscreen.type = 'button';
+    fullscreen.textContent = 'Tam Ekran';
+    fullscreen.onclick = async () => {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen?.();
+    };
+    document.addEventListener('fullscreenchange', () => {
+        fullscreen.textContent = document.fullscreenElement ? 'Tam Ekrandan Çık' : 'Tam Ekran';
+    });
+    document.body.append(fullscreen);
+    if (!document.getElementById('sim-exit')) {
+        const exit = document.createElement('button');
+        exit.id = 'sim-exit';
+        exit.type = 'button';
+        exit.textContent = 'Ana Menü';
+        exit.onclick = () => { location.hash = 'ana'; };
+        document.body.append(exit);
+    }
+}
+loadPuzzle(validInitialPuzzle);
 
 // --- Dönme Motoru ---
 function rotateGroupByPredicate(predicate, axisVec, angle, duration = 180, record = true, meta = null) {
     return new Promise((resolve) => {
+        const generation = moveAnimationGeneration;
         isAnimating = true;
         const pivot = new THREE.Group();
         cubeGroup.add(pivot);
@@ -682,6 +721,11 @@ function rotateGroupByPredicate(predicate, axisVec, angle, duration = 180, recor
         const normAxis = axisVec.clone().normalize();
         const start = performance.now();
         function step(now) {
+            if (generation !== moveAnimationGeneration) {
+                isAnimating = false;
+                resolve();
+                return;
+            }
             const t = Math.min((now - start) / duration, 1);
             const eased = 1 - Math.pow(1 - t, 3);
             pivot.quaternion.setFromAxisAngle(normAxis, angle * eased);
@@ -727,7 +771,15 @@ function processQueue() {
 
 function checkSolved() {
     if (!hasScrambledOrMoved || pieces.length === 0) return;
+    const seen = [];
     const aligned = pieces.every(p => {
+        if (p.userData.kind === 'poly') {
+            const n = p.userData.normal.clone().applyQuaternion(p.quaternion);
+            const match = seen.find(f => f.n.dot(n) > 0.99);
+            if (match) return match.face === p.userData.faceIndex;
+            seen.push({ n, face: p.userData.faceIndex });
+            return true;
+        }
         const initialPosition = p.userData.initialPosition;
         const initialQuaternion = p.userData.initialQuaternion;
         if (!initialPosition || !initialQuaternion) return false;
@@ -741,6 +793,7 @@ function checkSolved() {
         status.classList.remove('solved-celebrate');
         void status.offsetWidth;
         status.classList.add('show', 'solved-celebrate');
+        explodeAndReassemble();
     } else {
         status.classList.remove('show', 'solved-celebrate');
     }
@@ -763,70 +816,31 @@ function triggerMoveByCode(code, record = true, duration = 180, countMove = true
         const coord = getOuterCoord(m[1]);
         const axisVec = m[0] === 'x' ? new THREE.Vector3(1,0,0) : m[0] === 'y' ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1);
         queueMove({ predicate: p => Math.abs(p.position[m[0]] - coord) < 0.28, axisVec, angle: m[2], duration, record, meta: { type: 'nxn', axis: m[0], coord, angle: m[2], countMove } });
-    } else if (currentPuzzle === 'pyraminx') {
-        const base = code.replace("'", "").toUpperCase();
-        const idx = { U: 0, L: 1, R: 2, B: 3 }[base];
-        if (idx === undefined) return;
-        const dir = PYRA_CORNERS[idx];
-        const angle = (code.endsWith("'") ? -1 : 1) * (Math.PI * 2 / 3);
-        const lower = /^[ulrb]/.test(code);
-        const moveIdx = idx;
-        queueMove({
-            predicate: lower
-                ? p => p.userData.kind === 'pyra-tip' && p.userData.pyraCornerIndex === moveIdx
-                : p => p.userData.kind === 'pyra' && p.userData.pyraCornerIndex === moveIdx && p.userData.pyraRing <= 1,
-            axisVec: dir,
-            angle,
-            duration,
-            record,
-            meta: { type: 'pyra', idx: moveIdx, angle, tip: lower, countMove }
-        });
-    } else if (currentPuzzle === 'skewb') {
-        const letter = code.replace("'", "");
-        const idx = { U: 0, L: 1, R: 2, B: 3 }[letter];
-        if (idx === undefined) return;
-        const dir = SKEWB_CORNERS[idx];
-        const angle = (code.endsWith("'") ? -1 : 1) * (Math.PI * 2 / 3);
-        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(dir) > 0.45, axisVec: dir, angle, duration, record, meta: { type: 'skewb', idx, angle, countMove } });
-    } else if (currentPuzzle === 'megaminx') {
-        const idx = {
-            U: 0, D: 1, F: 2, B: 3, R: 4, L: 5,
-            DR: 6, DL: 7, DBR: 8, DBL: 9, BR: 10, BL: 11
-        }[code.replace("'", "")];
-        if (idx === undefined) return;
-        const axis = MEGA_AXES[idx];
-        const angle = (code.endsWith("'") ? -1 : 1) * (Math.PI * 2 / 5);
-        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(axis) > 0.45, axisVec: axis, angle, duration, record, meta: { type: 'mega', idx, angle, countMove } });
+    } else {
+        const base = code.replace("'", '');
+        const tip = currentPuzzle === 'pyraminx' && /^[ulrb]/.test(base);
+        const idx = TWIST_NAMES[currentPuzzle].indexOf(tip ? base.toUpperCase() : base);
+        if (idx >= 0) queueTwist(currentPuzzle, idx, tip, code.endsWith("'") ? -1 : 1, duration, record, countMove);
     }
 }
 
 // --- Sürükleme (NxN & Ghost) ---
 const raycaster = new THREE.Raycaster(), mouse = new THREE.Vector2();
 let isDraggingLayer = false, intersectCubie = null, intersectNormal = null, startPoint = new THREE.Vector2();
-let pyraminxCornerIndex = null;
-let pyraminxRing = null;
+let dragHit = null;
 
 renderer.domElement.addEventListener('pointerdown', e => {
     if (isAnimating) return;
     mouse.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(mouse, camera);
-    const hits = raycaster.intersectObjects(pieces, false);
+    const hits = raycaster.intersectObjects(pieces, true);
     if (hits.length > 0) {
         e.stopPropagation(); controls.enabled = false; isDraggingLayer = true;
         intersectCubie = hits[0].object;
-        if (currentPuzzle === 'pyraminx' && intersectCubie.userData.kind === 'pyra') {
-            pyraminxCornerIndex = intersectCubie.userData.pyraCornerIndex;
-            pyraminxRing = intersectCubie.userData.pyraRing <= 1 ? 'body' : intersectCubie.userData.pyraRing;
-        }
-        if (currentPuzzle === 'pyraminx' && intersectCubie.userData.kind === 'pyra-tip') {
-            pyraminxCornerIndex = intersectCubie.userData.pyraCornerIndex;
-            pyraminxRing = 'tip';
-        }
-        if (!['2x2', '3x3', '4x4', 'ghost'].includes(currentPuzzle) && currentPuzzle !== 'pyraminx') {
-            isDraggingLayer = false;
-            controls.enabled = true;
-            return;
-        }
+        while (intersectCubie.parent !== cubeGroup) intersectCubie = intersectCubie.parent;
+        startPoint.set(e.clientX, e.clientY);
+        dragHit = hits[0].point.clone();
+        if (TWIST_NAMES[currentPuzzle]) return;
         intersectNormal = hits[0].face.normal.clone().transformDirection(intersectCubie.matrixWorld).round();
         startPoint.set(e.clientX, e.clientY);
     }
@@ -837,26 +851,19 @@ window.addEventListener('pointermove', e => {
     const dx = e.clientX - startPoint.x, dy = e.clientY - startPoint.y;
     if (Math.hypot(dx, dy) > 14) {
         isDraggingLayer = false; controls.enabled = true;
-        if (currentPuzzle === 'pyraminx' && pyraminxCornerIndex !== null) {
-            const dir = PYRA_CORNERS[pyraminxCornerIndex];
-            const angle = (dx - dy >= 0 ? 1 : -1) * (Math.PI * 2 / 3);
-            const cornerCode = ['U', 'L', 'R', 'B'][pyraminxCornerIndex];
-            const code = (pyraminxRing === 'tip' ? cornerCode.toLowerCase() : cornerCode) + (angle < 0 ? "'" : '');
-            highlightMoveCode(code);
-            queueMove({
-                predicate: pyraminxRing === 'tip'
-                    ? p => p.userData.kind === 'pyra-tip' && p.userData.pyraCornerIndex === pyraminxCornerIndex
-                    : pyraminxRing === 'body'
-                        ? p => p.userData.kind === 'pyra' && p.userData.pyraCornerIndex === pyraminxCornerIndex && p.userData.pyraRing <= 1
-                        : p => p.userData.kind === 'pyra' && p.userData.pyraCornerIndex === pyraminxCornerIndex && p.userData.pyraRing === pyraminxRing,
-                axisVec: dir,
-                angle,
-                duration: 180,
-                record: true,
-                meta: { type: 'pyra', idx: pyraminxCornerIndex, angle, tip: pyraminxRing === 'tip', countMove: true }
+        if (TWIST_NAMES[currentPuzzle]) {
+            // Tutulan parçayı taşıyan eksenlerden dokunma noktasına en yakın olanı
+            let best = null;
+            TWIST_NAMES[currentPuzzle].forEach((name, idx) => {
+                const tip = currentPuzzle === 'pyraminx' && inLayer(PYRA_CORNERS[idx], PYRA_TIP_CUT)(intersectCubie);
+                const spec = twistSpec(currentPuzzle, idx, tip);
+                const score = dragHit.dot(spec.axis);
+                if (inLayer(spec.axis, spec.d)(intersectCubie) && (!best || score > best.score)) best = { idx, tip, score, name };
             });
-            pyraminxCornerIndex = null;
-            pyraminxRing = null;
+            if (!best) return;
+            const sign = dx - dy >= 0 ? -1 : 1;
+            highlightMoveCode((best.tip ? best.name.toLowerCase() : best.name) + (sign < 0 ? "'" : ''));
+            queueTwist(currentPuzzle, best.idx, best.tip, sign);
             return;
         }
         const moveVec = new THREE.Vector3(dx, -dy, 0).normalize();
@@ -879,11 +886,12 @@ window.addEventListener('pointermove', e => {
         queueMove({ predicate: p => Math.abs(p.position[axis] - coord) < 0.28, axisVec, angle: sign * (Math.PI / 2), duration: 180, record: true, meta: { type: 'nxn', axis, coord, angle: sign * (Math.PI / 2), countMove: true } });
     }
 });
-window.addEventListener('pointerup', () => { isDraggingLayer = false; controls.enabled = true; pyraminxCornerIndex = null; pyraminxRing = null; });
+window.addEventListener('pointerup', () => { isDraggingLayer = false; controls.enabled = true; });
 
 // --- Seçiciler & Eylemler ---
 document.querySelectorAll('#puzzle-buttons .pill').forEach(btn => {
     btn.addEventListener('click', () => {
+        localStorage.setItem('selectedPuzzle', btn.dataset.puzzle);
         document.querySelectorAll('#puzzle-buttons .pill').forEach(b => b.classList.remove('active'));
         btn.classList.add('active'); loadPuzzle(btn.dataset.puzzle);
     });
@@ -908,35 +916,87 @@ document.getElementById('btn-undo').addEventListener('click', () => {
     if (last.type === 'nxn') {
         const axisVec = last.axis === 'x' ? new THREE.Vector3(1,0,0) : last.axis === 'y' ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1);
         queueMove({ predicate: p => Math.abs(p.position[last.axis] - last.coord) < 0.28, axisVec, angle: -last.angle, duration: 150, record: false });
-    } else if (last.type === 'pyra') {
-        const dir = PYRA_CORNERS[last.idx];
-        queueMove({
-            predicate: last.tip
-                ? p => p.userData.kind === 'pyra-tip' && p.userData.pyraCornerIndex === last.idx
-                : p => p.userData.kind === 'pyra' && p.userData.pyraCornerIndex === last.idx && p.userData.pyraRing <= 1,
-            axisVec: dir,
-            angle: -last.angle,
-            duration: 160,
-            record: false
-        });
-    } else if (last.type === 'skewb') {
-        const dir = SKEWB_CORNERS[last.idx];
-        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(dir) > 0.45, axisVec: dir, angle: -last.angle, duration: 160, record: false });
-    } else if (last.type === 'mega') {
-        const axis = MEGA_AXES[last.idx];
-        queueMove({ predicate: p => p.userData.anchor && p.userData.anchor.dot(axis) > 0.05, axisVec: axis, angle: -last.angle, duration: 160, record: false });
+    } else {
+        const { axis, d } = twistSpec(last.puzzle, last.idx, last.tip);
+        queueMove({ predicate: inLayer(axis, d), axisVec: axis, angle: -last.angle, duration: 160, record: false });
     }
 });
 
 document.getElementById('btn-reset').addEventListener('click', () => loadPuzzle(currentPuzzle));
 document.getElementById('btn-explode').addEventListener('click', () => {
-    if (currentPuzzle === '3x3') explodeAndReassemble();
+    explodeAndReassemble();
 });
 
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+});
+window.addEventListener('hashchange', () => {
+    const route = window.location.hash.slice(1).split('?')[0];
+    if (route !== 'simulator') document.getElementById('sim-exit')?.remove();
+    if (route !== 'simulator') return;
+    const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    const puzzle = params.get('cube');
+    if (!params.has('standalone') && !puzzle) {
+        if (!document.getElementById('sim-exit')) {
+            const exit = document.createElement('button');
+            exit.id = 'sim-exit';
+            exit.type = 'button';
+            exit.textContent = 'Ana Menü';
+            exit.onclick = () => { location.hash = 'ana'; };
+            document.body.append(exit);
+        }
+    }
+    if (params.has('standalone') || puzzle) {
+        document.querySelectorAll('#puzzle-buttons .pill').forEach(button => {
+            button.style.display = puzzle && button.dataset.puzzle !== puzzle ? 'none' : '';
+        });
+        document.getElementById('puzzle-buttons')?.querySelector('.label-mini')?.remove();
+        document.querySelectorAll('#puzzle-buttons .pill').forEach(button => {
+            if (!button.querySelector('.puzzle-mini')) {
+                button.innerHTML = `<span class="puzzle-mini puzzle-mini-${button.dataset.puzzle}" aria-hidden="true"></span>${button.textContent}`;
+            }
+        });
+        document.querySelectorAll('#theme-buttons .pill').forEach(button => {
+            if (!button.querySelector('.theme-mini')) {
+                button.innerHTML = `<span class="theme-mini theme-mini-${button.dataset.theme}" aria-hidden="true"></span>${button.textContent}`;
+            }
+        });
+        ['menu-toggle', 'guide-toggle', 'side-menu', 'guide-drawer', 'mobile-controls-toggle'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+        });
+        if (!document.getElementById('sim-fullscreen')) {
+            const fullscreen = document.createElement('button');
+            fullscreen.id = 'sim-fullscreen';
+            fullscreen.type = 'button';
+            fullscreen.textContent = 'Tam Ekran';
+            fullscreen.onclick = async () => {
+                if (document.fullscreenElement) await document.exitFullscreen();
+                else await document.documentElement.requestFullscreen?.();
+            };
+            document.addEventListener('fullscreenchange', () => {
+                fullscreen.textContent = document.fullscreenElement ? 'Tam Ekrandan Çık' : 'Tam Ekran';
+            });
+            document.body.append(fullscreen);
+        }
+        if (!document.getElementById('sim-exit')) {
+            const exit = document.createElement('button');
+            exit.id = 'sim-exit';
+            exit.type = 'button';
+            exit.textContent = 'Ana Menü';
+            exit.onclick = () => { location.hash = 'ana'; };
+            document.body.append(exit);
+        }
+    }
+    if (puzzle && ['2x2', '3x3', '4x4', 'pyraminx', 'skewb', 'megaminx', 'ghost'].includes(puzzle)) {
+        localStorage.setItem('selectedPuzzle', puzzle);
+        document.querySelectorAll('#puzzle-buttons .pill').forEach(button => {
+            button.classList.toggle('active', button.dataset.puzzle === puzzle);
+        });
+        loadPuzzle(puzzle);
+    }
 });
 function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
 animate();

@@ -1,0 +1,127 @@
+{
+ "kulup": "Yalova Rubik Kulübü",
+ "sayfalar": {
+  "ana": {
+   "menu": "Ana Sayfa",
+   "baslik": "Yalova Rubik Kulübü",
+   "giris": "Karıştır, düşün, çöz. Yalova'da küp sevenlerin buluşma noktası.",
+   "bolumler": [
+    {
+     "baslik": "Kulübümüz",
+     "metin": "Yeni başlayanlardan hız küpçülerine kadar herkese açığız."
+    },
+    {
+     "baslik": "Hemen dene",
+     "metin": "Menüden Simülatör'ü aç; 3x3, Pyraminx, Skewb, Megaminx ve daha fazlasını tarayıcında çöz."
+    }
+   ]
+  },
+  "haberler": {
+   "menu": "Haberler",
+   "baslik": "Kulüpten haberler",
+   "giris": "Etkinlikler ve duyurular."
+  },
+  "kupler": {
+   "menu": "Küpler",
+   "baslik": "Küp çeşitleri",
+   "giris": "Her biri farklı bir düşünme biçimi ister.",
+   "bolumler": [
+    {
+     "baslik": "2x2",
+     "metin": "Yalnızca 8 köşe parçası vardır. 3.674.160 farklı durum."
+    },
+    {
+     "baslik": "3x3",
+     "metin": "Ernő Rubik 1974'te icat etti. Yaklaşık 43 kentilyon durum."
+    },
+    {
+     "baslik": "4x4",
+     "metin": "Sabit merkezi yoktur; önce merkezler ve kenar çiftleri oluşturulur."
+    },
+    {
+     "baslik": "Pyraminx",
+     "metin": "Dört yüzlü, köşelerden döner. Uçlar hariç 933.120 durum."
+    },
+    {
+     "baslik": "Skewb",
+     "metin": "Her hamle küpün yarısını çevirir. 3.149.280 durum."
+    },
+    {
+     "baslik": "Megaminx",
+     "metin": "12 yüzlü; 3x3 mantığı daha fazla yüze yayılır."
+    },
+    {
+     "baslik": "Ghost Cube",
+     "metin": "3x3 mekanizmalıdır; parçalar renge göre değil şekle göre çözülür."
+    }
+   ]
+  },
+  "cozumler": {
+   "menu": "Çözümler",
+   "baslik": "Çözüm rehberi",
+   "giris": "Harfler yüzleri gösterir: R sağ, L sol, U üst, F ön, D alt. ' ters yön, 2 iki kez.",
+   "bolumler": [
+    {
+     "baslik": "3x3: 1. Beyaz artı",
+     "metin": "Beyaz kenarları yan merkez renkleriyle eşleştirerek artı yap."
+    },
+    {
+     "baslik": "3x3: 2. Beyaz köşeler",
+     "metin": "Köşeyi yerinin üstüne getir, oturana kadar tekrarla: R U R' U'"
+    },
+    {
+     "baslik": "3x3: 3. Orta katman",
+     "metin": "Sağa yerleştirme: U R U' R' U' F' U F\nSola yerleştirme: U' L' U L U F U' F'"
+    },
+    {
+     "baslik": "3x3: 4. Sarı artı",
+     "metin": "F R U R' U' F'"
+    },
+    {
+     "baslik": "3x3: 5. Sarı kenarları eşleştir",
+     "metin": "R U R' U R U2 R'"
+    },
+    {
+     "baslik": "3x3: 6. Sarı köşeleri yerleştir",
+     "metin": "U R U' L' U R' U' L"
+    },
+    {
+     "baslik": "3x3: 7. Köşeleri çevir",
+     "metin": "Yanlış köşe sağ önde ve üstteyken R' D' R D tekrarla, sonra yalnızca U ile sıradaki köşeyi getir."
+    },
+    {
+     "baslik": "2x2",
+     "metin": "Önce bir yüzü 3x3'ün köşeleri gibi çöz, sonra üst köşeleri yerleştirip çevir."
+    },
+    {
+     "baslik": "Pyraminx",
+     "metin": "Önce uçları, sonra merkez parçaları hizala; en son 6 kenarı yerleştir."
+    },
+    {
+     "baslik": "Skewb",
+     "metin": "Alt yüzün köşelerini çöz, üst köşeleri düzelt, en son merkezleri döndür."
+    }
+   ]
+  },
+  "iletisim": {
+   "menu": "İletişim",
+   "baslik": "Bize ulaş",
+   "giris": "Sorular ve üyelik için yaz."
+  }
+ },
+ "haberler": [],
+ "sosyal": [
+  {
+   "ad": "Instagram",
+   "link": ""
+  },
+  {
+   "ad": "YouTube",
+   "link": ""
+  },
+  {
+   "ad": "E-posta",
+   "link": ""
+  }
+ ]
+}

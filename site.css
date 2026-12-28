@@ -1,0 +1,57 @@
+#menu-toggle{display:none}
+#cube-btn{position:fixed;top:12px;left:12px;z-index:95;width:62px;height:62px;background:none;border:0;padding:0;backdrop-filter:none;perspective:400px}
+#cube-btn:hover{background:none}
+#cube-btn:focus-visible{outline:2px solid var(--accent)}
+.c3{position:absolute;left:50%;top:50%;transform-style:preserve-3d}
+#cube-btn .c3{transform:scale(.3) rotateX(-28deg) rotateY(-38deg);transition:transform .6s}
+#cube-btn:hover .c3{transform:scale(.33) rotateX(-28deg) rotateY(322deg)}
+.cubie{position:absolute;transform-style:preserve-3d}
+.cubie i{position:absolute;width:40px;height:40px;margin:-20px;border:2px solid #05070d;border-radius:7px}
+#stage{position:fixed;inset:0;z-index:90;perspective:900px;pointer-events:none;transition:opacity .5s,transform .7s}
+#stage-label{position:absolute;left:50%;top:calc(50% + 150px);transform:translateX(-50%);color:var(--text-main);font:800 clamp(.9rem,3vw,1.35rem) Unbounded,sans-serif;text-align:center;text-shadow:0 3px 18px #000;white-space:nowrap}
+#nav{position:fixed;top:82px;left:12px;z-index:94;display:grid;gap:5px;visibility:hidden}
+#nav.open{visibility:visible}
+#nav a,#nav button{font:500 .9rem Outfit,sans-serif;text-align:left;color:var(--text-main);text-decoration:none;background:var(--panel-bg);border:0;border-left:10px solid var(--c);border-radius:6px;padding:10px 18px;backdrop-filter:blur(12px)}
+#page{position:fixed;inset:0;z-index:50;overflow-y:auto;touch-action:pan-y;padding:96px 20px 60px;background:linear-gradient(var(--bg-2),var(--bg-3));transition:opacity .5s}
+#page[hidden]{display:none}
+#page *{user-select:text;-webkit-user-select:text}
+.wrap{max-width:900px;margin:auto}
+.wrap h1{font:800 clamp(1.8rem,7vw,3.6rem)/1.1 Unbounded,sans-serif;overflow-wrap:anywhere}
+.wrap>p{margin:16px 0 36px;color:var(--text-muted);font-size:1.1rem}
+.list article{display:grid;grid-template-columns:minmax(150px,1fr) 2fr;gap:8px 28px;padding:22px 0;border-top:3px solid var(--panel-border);border-image:linear-gradient(90deg,var(--c) 0 72px,var(--panel-border) 72px) 1}
+.list h2{font:500 1.05rem Unbounded,sans-serif}
+.list p{white-space:pre-line;line-height:1.6}
+.list a{color:var(--accent)}
+.cube-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:24px}
+.cube-simulator-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:18px 0}
+.cube-showcase{display:grid;gap:12px;margin:18px 0}
+.cube-description-item{grid-template-columns:46px minmax(150px,1fr) 2fr!important}
+.cube-inline-link{grid-row:1 / span 2;display:flex!important;align-items:center;justify-content:center;width:46px;height:46px;padding:0!important;border:0!important;background:transparent!important}
+.site-puzzle-preview.compact{width:34px;height:34px}
+.cube-showcase-card{display:grid;grid-template-columns:74px 1fr;align-items:center;gap:16px;padding:14px;border:1px solid var(--panel-border);border-radius:14px;background:var(--panel-bg);color:var(--text-main)!important;text-decoration:none}
+.cube-showcase-card .site-puzzle-preview{width:58px;height:58px;justify-self:center}
+.cube-showcase-copy{display:grid;gap:5px}
+.cube-showcase-copy strong{font:500 1.05rem Unbounded,sans-serif}
+.cube-showcase-copy small{font-size:.82rem;line-height:1.35;color:var(--text-muted)}
+.all-simulator-button{display:block;width:max-content;max-width:100%;margin:24px auto 8px;padding:12px 18px;border:1px solid var(--accent);border-radius:999px;background:var(--accent-soft);color:var(--text-main)!important;text-decoration:none;text-align:center;font-weight:700}
+.cube-simulator-link{display:flex!important;align-items:center;gap:10px;padding:12px;border:1px solid var(--panel-border);border-radius:12px;background:var(--panel-bg);color:var(--text-main)!important;text-decoration:none}
+.site-puzzle-preview{display:inline-block;width:34px;height:34px;flex:none;border:1px solid rgba(255,255,255,.55);border-radius:5px;background:linear-gradient(135deg,#ef4444 0 33%,#22c55e 33% 66%,#3b82f6 66%);animation:theme-mini-spin 2.4s ease-in-out infinite}
+.puzzle-preview-pyraminx{clip-path:polygon(50% 0,100% 100%,0 100%);border-radius:0}
+.puzzle-preview-skewb{transform:rotate(45deg);background:linear-gradient(135deg,#ef4444 50%,#22c55e 50%)}
+.puzzle-preview-megaminx{clip-path:polygon(50% 0,98% 35%,80% 100%,20% 100%,2% 35%);background:linear-gradient(90deg,#ef4444,#facc15,#3b82f6)}
+.puzzle-preview-ghost{clip-path:polygon(15% 10%,85% 0,100% 70%,55% 100%,0 75%)}
+.cube-links a,.cube-open{display:block;padding:14px;border:1px solid var(--panel-border);border-radius:12px;color:var(--text-main);text-decoration:none;background:var(--panel-bg)}
+.cube-simulator{width:100%;height:min(70vh,620px);border:1px solid var(--panel-border);border-radius:16px;margin-top:24px;background:#05070d}
+.cube-simulator-shell{position:relative;margin-top:24px}
+.cube-simulator-shell .cube-simulator{display:block;margin-top:0}
+.cube-fullscreen{position:absolute;right:10px;top:10px;z-index:2;padding:8px 12px;border-radius:999px;border:1px solid var(--panel-border);background:var(--panel-bg);color:var(--text-main)}
+.cube-simulator-shell:fullscreen{display:flex;align-items:center;justify-content:center;background:#05070d}
+.cube-simulator-shell:fullscreen .cube-simulator{width:100%;height:100%;border:0;border-radius:0}
+.single-page-section{min-height:58vh;padding:70px 0;border-bottom:1px solid var(--panel-border)}
+.single-page-section h1{margin-bottom:12px}
+.cube-back,.cube-open{display:inline-block;margin:10px 8px 18px 0;padding:10px 14px;border-radius:999px;border:1px solid var(--panel-border);background:var(--panel-bg);color:var(--text-main);text-decoration:none}
+.cube-detail-wrap{padding-bottom:40px}
+.cube-detail-simulator{display:block;width:100%;height:min(72vh,680px);margin-top:18px;border:1px solid var(--panel-border);border-radius:16px;background:#05070d}
+.list iframe{width:100%;max-width:400px;height:480px;border:0;margin-top:10px}
+@media(max-width:600px){.list article{grid-template-columns:1fr}}
+#side-menu{z-index:60!important;padding-top:84px!important}
